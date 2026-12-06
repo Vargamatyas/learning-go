@@ -17,4 +17,28 @@ type Board struct {
 	Pieces []Piece
 }
 
-// INSERT YOUR CODE HERE
+const minimumDimensions = 32
+
+func copyPosition(p Position) Position {
+	dimensions := minimumDimensions
+	if len(p.Coordinates) > dimensions {
+		dimensions = len(p.Coordinates)
+	}
+
+	coordinates := make([]int, dimensions)
+	copy(coordinates, p.Coordinates)
+	return Position{Coordinates: coordinates}
+}
+
+func copyPiece(p Piece) Piece {
+	p.Position = copyPosition(p.Position)
+	return p
+}
+
+func copyBoard(b Board) Board {
+	pieces := make([]Piece, len(b.Pieces))
+	for i, piece := range b.Pieces {
+		pieces[i] = copyPiece(piece)
+	}
+	return Board{Pieces: pieces}
+}
