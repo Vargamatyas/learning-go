@@ -1,7 +1,9 @@
 package scanning
 
 import (
+	"bufio"
 	"io"
+	"unicode"
 )
 
 // DO NOT REMOVE THIS COMMENT
@@ -9,5 +11,15 @@ import (
 
 // counter reads a text and returns the counted values.
 func counter(reader io.Reader) int {
-	// INSERT YOUR CODE HERE
+	input := bufio.NewReader(reader)
+	count := 0
+	for {
+		char, _, err := input.ReadRune()
+		if err != nil {
+			return count
+		}
+		if unicode.IsUpper(char) {
+			count++
+		}
+	}
 }
