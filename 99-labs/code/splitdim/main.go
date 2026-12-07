@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"io"
 	"log"
 	"net/http"
@@ -21,14 +22,22 @@ var db api.DataLayer
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	switch os.Getenv("KVSTORE_MODE") {
+	defaultMode := os.Getenv("KVSTORE_MODE")
+	if defaultMode == "" {
+		defaultMode = "local"
+	}
+	defaultAddr := os.Getenv("KVSTORE_ADDR")
+	if defaultAddr == "" {
+		defaultAddr = "localhost:8081"
+	}
+	mode := flag.String("mode", defaultMode, "data layer (local or kvstore)")
+	addr := flag.String("addr", defaultAddr, "key-value store address")
+	flag.Parse()
+
+	switch *mode {
 	case "kvstore":
-		addr := os.Getenv("KVSTORE_ADDR")
-		if addr == "" {
-			addr = "localhost:8081"
-		}
-		log.Printf("Using the kvstore data layer at %s", addr)
-		db = kvstore.NewDataLayer(addr)
+		log.Printf("Using the kvstore data layer at %s", *addr)
+		db = kvstore.NewDataLayer(*addr)
 	default:
 		db = local.NewDataLayer()
 	}
