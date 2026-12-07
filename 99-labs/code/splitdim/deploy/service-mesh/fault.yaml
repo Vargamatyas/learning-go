@@ -1,0 +1,22 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: kvstore-500
+spec:
+  hosts:
+    - kvstore.default.svc.cluster.local
+  http:
+    - match:
+        - uri:
+            exact: /api/list
+      fault:
+        abort:
+          httpStatus: 500
+          percentage:
+            value: 10
+      route:
+        - destination:
+            host: kvstore.default.svc.cluster.local
+    - route:
+        - destination:
+            host: kvstore.default.svc.cluster.local
