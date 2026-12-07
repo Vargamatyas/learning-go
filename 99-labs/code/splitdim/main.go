@@ -5,8 +5,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 
 	"splitdim/pkg/api"
+	"splitdim/pkg/db/kvstore"
 	"splitdim/pkg/db/local"
 )
 
@@ -14,7 +16,17 @@ var db api.DataLayer
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	db = local.NewDataLayer()
+	switch os.Getenv("KVSTORE_MODE") {
+	case "kvstore":
+		addr := os.Getenv("KVSTORE_ADDR")
+		if addr == "" {
+			addr = "localhost:8081"
+		}
+		log.Printf("Using the kvstore data layer at %s", addr)
+		db = kvstore.NewDataLayer(addr)
+	default:
+		db = local.NewDataLayer()
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
