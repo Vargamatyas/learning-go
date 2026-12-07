@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"splitdim/pkg/api"
 	"splitdim/pkg/db/kvstore"
@@ -41,8 +46,35 @@ func main() {
 	mux.HandleFunc("/api/clear", ClearHandler)
 	mux.HandleFunc("/api/reset", ResetHandler)
 
-	log.Println("Server listening on http://:8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		if allowMethod(w, r, http.MethodGet) {
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+
+	signals, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	server := &http.Server{Addr: ":8080", Handler: mux}
+	serverErrors := make(chan error, 1)
+	go func() {
+		log.Println("Server listening on http://:8080")
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverErrors:
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	case <-signals.Done():
+		stop()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		if err := server.Shutdown(shutdown); err != nil {
+			log.Fatal(err)
+		}
+	}
 }
 
 // TransferHandler registers a transfer.

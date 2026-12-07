@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"time"
+
+	"resilient"
 
 	clientapi "kvstore/pkg/api"
 	"kvstore/pkg/client"
@@ -12,6 +15,10 @@ import (
 	"splitdim/pkg/api"
 	"splitdim/pkg/clear"
 )
+
+var defaultBackoff = resilient.Backoff{
+	Base: 50 * time.Millisecond, Cap: 500 * time.Millisecond, Jitter: 1, NumTrials: 4,
+}
 
 type kvstore struct {
 	client.Client
@@ -43,20 +50,24 @@ func (db *kvstore) Transfer(transfer api.Transfer) error {
 		return errors.New("invalid transfer")
 	}
 
-	if err := db.updateBalance(transfer.Sender, transfer.Amount); err != nil {
-		return err
+	if err := resilient.WithRetry(db.setBalanceForUser(transfer.Sender, transfer.Amount), defaultBackoff)(); err != nil {
+		return fmt.Errorf("update sender balance: %w", err)
 	}
-	return db.updateBalance(transfer.Receiver, -transfer.Amount)
+
+	if err := resilient.WithRetry(db.setBalanceForUser(transfer.Receiver, -transfer.Amount), defaultBackoff)(); err != nil {
+		rollback := defaultBackoff
+		rollback.NumTrials = 8
+		// The sender was already updated. Retry the compensating write before reporting failure.
+		if undoErr := resilient.WithRetry(db.setBalanceForUser(transfer.Sender, -transfer.Amount), rollback)(); undoErr != nil {
+			return fmt.Errorf("inconsistent balances: update receiver failed (%v) and undoing sender update failed: %w", err, undoErr)
+		}
+		return fmt.Errorf("update receiver balance: %w", err)
+	}
+	return nil
 }
 
-func (db *kvstore) updateBalance(user string, amount int) error {
-	// Re-read a balance after a version conflict so we apply the change to the latest value.
-	for {
-		err := db.setBalance(user, amount)
-		if !errors.Is(err, client.ErrVersionConflict) {
-			return err
-		}
-	}
+func (db *kvstore) setBalanceForUser(user string, amount int) resilient.Closure {
+	return func() error { return db.setBalance(user, amount) }
 }
 
 func (db *kvstore) AccountList() ([]api.Account, error) {

@@ -28,7 +28,7 @@ func NewClient(addr string) Client {
 	}
 	return &client{
 		url:  "http://" + addr,
-		http: &http.Client{Timeout: 5 * time.Second},
+		http: &http.Client{Timeout: 6 * time.Second},
 	}
 }
 
